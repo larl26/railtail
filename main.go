@@ -24,16 +24,26 @@ func main() {
 		os.Exit(1)
 	}
 
+	stateDir := filepath.Join(cfg.TSStateDirPath, "railtail")
+	authKey := cfg.TSAuthKey
+	// tsnet resolves an OAuth client secret (tskey-client-...) on every start, even
+	// with a saved state, and fails without tags: hand the key over only to log in.
+	if _, err := os.Stat(filepath.Join(stateDir, "tailscaled.state")); err == nil {
+		authKey = ""
+		os.Unsetenv("TS_AUTHKEY") // tsnet falls back on these when AuthKey is empty
+		os.Unsetenv("TS_AUTH_KEY")
+	}
+
 	ts := &tsnet.Server{
 		Hostname:     cfg.TSHostname,
-		AuthKey:      cfg.TSAuthKey,
+		AuthKey:      authKey,
 		RunWebClient: false,
 		Ephemeral:    false,
 		ControlURL:   cfg.TSLoginServer,
 		UserLogf: func(format string, v ...any) {
 			logger.Stdout.Info(fmt.Sprintf(format, v...))
 		},
-		Dir: filepath.Join(cfg.TSStateDirPath, "railtail"),
+		Dir: stateDir,
 	}
 	if err := ts.Start(); err != nil {
 		logger.StderrWithSource.Error("failed to start tailscale network server", logger.ErrAttr(err))
